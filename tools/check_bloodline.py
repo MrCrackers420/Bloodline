@@ -67,7 +67,7 @@ async def load_checks(path, fight):
             await pg.evaluate("(id)=>{localStorage.clear(); localStorage.setItem('bloodline_unlockedTier','99'); localStorage.setItem('bloodline_challengerId', String(id)); localStorage.setItem('bloodline_tutorialDone','1');}", fight)
             await pg.reload(); await pg.wait_for_timeout(500)
             await pg.mouse.click(192, 500); await pg.wait_for_timeout(600)
-            await pg.click('#titleContinue'); await pg.wait_for_timeout(600)
+            await pg.locator('#hubBattle:visible, #titleContinue:visible').first.click(); await pg.wait_for_timeout(600)  # the arena menu's Battle, or the classic Continue
             if await pg.evaluate("document.getElementById('heraldOverlay').classList.contains('show')"):
                 await pg.wait_for_timeout(5500); await pg.click('#heraldContinue'); await pg.wait_for_timeout(400)
             title = await pg.evaluate("document.getElementById('introTitle').textContent")

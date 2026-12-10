@@ -1,9 +1,9 @@
-wilds page manifest 2026-10-28 03:00
-file: wilds.html
-bytes: 2268824
-lines: 15841
-sha256: c08478deea076afa64f83c8ea875697d80591342480a7f78259bbf7dd4d2ba91
-ends with </html>: True
-script parses (node --check): True
-
-A copy of wilds.html that is much shorter than this (for example about 256 KB) is a truncated view, not the real file.
+Bloodline: Wilds — November 9, 2026 performance/resonance compatibility merge
+Base: November 7 performance build
+Second branch: November 6 Resonance Network (indexed HTML reference; ZIP raw bytes unavailable)
+Standalone: game/wilds.html
+Source: src/wilds/ (26 synchronized pieces)
+Added: 58-occult-ecology-network.js, tests/occult_merge_playwright.py
+Merged mechanics: wildlife/ecology, occult materials and recipes, industrial crafting stations, relay automation, Vital Clot
+Caveat: partial compatibility port, not complete byte-for-byte second branch merge
+Tests and limitations: MERGE-RESonance-Network-2026-11-09.md
