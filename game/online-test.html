@@ -8553,7 +8553,7 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
     const pPentAlive = state.units.filter(u=>u.owner==='p' && u.name==='Pentagon').length;
     const aPentAlive = state.units.filter(u=>u.owner==='a' && u.name==='Pentagon').length;
     // passive income only fills you up to the natural cap; blood above it (from kills) is kept, never trimmed
-    if(duoOn()){ const cap = sideTrinket('p','signet') ? MAX_BLOOD : PLAYER_NATURAL_CAP, capA = sideTrinket('a','signet') ? MAX_BLOOD : PLAYER_NATURAL_CAP; // two players: both get the player's own curve, fed by what they have broken of the other
+    if(duoOn() && !royaleOn()){ const cap = sideTrinket('p','signet') ? MAX_BLOOD : PLAYER_NATURAL_CAP, capA = sideTrinket('a','signet') ? MAX_BLOOD : PLAYER_NATURAL_CAP; // two players: both get the player's own curve, fed by what they have broken of the other
       if(state.pBlood<cap) state.pBlood = Math.min(cap, state.pBlood + bloodRate(state.aBase/(state.aBaseMax||100)*100, aPentAlive, true)*dt/1000);
       if(state.aBlood<capA) state.aBlood = Math.min(capA, state.aBlood + bloodRate(state.pBase, pPentAlive, true)*dt/1000); }
     else if(royaleOn()){ const r = royaleRate()*dt/1000; state.pBlood = Math.min(ROYALE_CAP, state.pBlood + r); state.aBlood = Math.min(ROYALE_CAP, state.aBlood + r);
@@ -14464,7 +14464,10 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
       return;
     }
     if(m.t==='lobby'){ if(vs && vs.net){ const S = vs.side.a; if(S.ready) netSend({t:'ready', on:true, deck:S.deck, tr:S.tr}); } else netLobby(); }
-    else if(m.t==='start'){ if(vs) vsClose(); netGuestStart(); }
+    else if(m.t==='start'){ if(vs) vsClose();
+      if(m.royale===true && typeof ROYALE_CARDS!=='undefined'){ if(!storyChallenger) storyChallenger = currentChallenger; // the host plays Royale rules: draw its cards and clock (netLeave puts the story back)
+        currentChallenger = {id:0, skirmish:true, friend:true, royale:true, royaleDeck:[], net:'guest', name:'Online', title:'', cardCap:99, intro:'', winStory: () => '', lossStory: () => ''}; royaleSync(); }
+      netGuestStart(); }
     else if(m.t==='s' && net.inMatch) netApply(m);
     else if(m.t==='fx' && net.inMatch){ const d = CARD_DEFS.find(c=>c.name===m.n && c.cardType==='spell'); if(d && Number.isFinite(m.x) && Number.isFinite(m.y)){ const o = m.o==='p' ? 'p' : 'a'; spellFx(d, o, m.x, m.y); d.wardDuration || d.zone ? sfxOath() : d.heal ? sfxMercy() : sfxSpell(); } }
     else if(m.t==='end' && net.inMatch) netGuestEnd(m.w==='a');
@@ -14479,7 +14482,8 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
       pr:state.projectiles.slice(0, 40).map(p=>[r1(p.x), r1(p.y), p.owner]),
       b:[r1(state.pBlood), r1(state.aBlood)], h:(state.aHand||[]).map(c=>c.name), q:state.aQueue && state.aQueue[0] ? state.aQueue[0].name : null,
       base:[Math.round(state.pBase), Math.round(state.aBase/(state.aBaseMax||100)*100)], br:[state.bridgeMs.a[0], state.bridgeMs.a[1], state.bridgeMs.p[0], state.bridgeMs.p[1]].map(v=>Math.ceil(Math.max(0, v))), cd:Math.ceil(Math.max(0, state.bridgeCd.a)),
-      ...(srvMatch ? {ph:(state.hand||[]).map(c=>c.name), pq:state.queue && state.queue[0] ? state.queue[0].name : null, pcd:Math.ceil(Math.max(0, state.bridgeCd.p))} : {})});
+      ...(srvMatch ? {ph:(state.hand||[]).map(c=>c.name), pq:state.queue && state.queue[0] ? state.queue[0].name : null, pcd:Math.ceil(Math.max(0, state.bridgeCd.p))} : {}),
+      ...(royaleOn() ? {ck:Math.round(state.clock||0)} : {})});
   }
   // ---- the guest: draw what the host sends ----
   const netUnits = new Map(), netShots = [];
@@ -14512,6 +14516,7 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
   }
   function netApply(s){
     if(!Array.isArray(s.u)) return;
+    if(Number.isFinite(s.ck) && royaleOn()) state.clock = s.ck; // the Royale clock and its 2x / 3x
     const seen = new Set();
     for(const r of s.u.slice(0, 400)){
       if(!Array.isArray(r)) continue; const [id, o0, name, x, y, hp, fl] = r; if(!Number.isFinite(x) || !Number.isFinite(y)) continue;
@@ -14531,9 +14536,11 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
     const b = Array.isArray(s.b) ? s.b : [0,0], mine = +b[1]||0, theirs = +b[0]||0;
     state.aBlood = mine; state.pBlood = theirs;
     hudSet('pBlood','text', String(Math.floor(mine))); hudSet('aBlood','text', String(Math.floor(theirs)));
-    hudSet('pBar','width', (Math.max(0, mine)/MAX_BLOOD*100).toFixed(1)+'%'); hudSet('aBar','width', (Math.max(0, theirs)/MAX_BLOOD*100).toFixed(1)+'%'); hudSet('pRate','text',''); hudSet('aRate','text','');
+    const capB = royaleOn() ? ROYALE_CAP : MAX_BLOOD; // Royale rules (online): blood fills to 10 like elixir
+    hudSet('pBar','width', (Math.max(0, mine)/capB*100).toFixed(1)+'%'); hudSet('aBar','width', (Math.max(0, theirs)/capB*100).toFixed(1)+'%'); hudSet('pRate','text',''); hudSet('aRate','text','');
     const base = Array.isArray(s.base) ? s.base : [100,100]; hudSet('pBaseBar','width', Math.max(0, +base[0]||0)+'%'); hudSet('aBaseBar','width', Math.max(0, +base[1]||0)+'%');
     { let hostP = 0, mineP = 0; for(const r of s.u) if(Array.isArray(r) && r[2]==='Pentagon'){ if(r[1]==='p') hostP++; else mineP++; }
+      if(royaleOn()){ hudSet('pRate','text', royaleClock()); hudSet('aRate','text', (3 - hostP) + ' - ' + (3 - mineP) + ' crowns'); }
       for(const [id, alive] of [['pPentRow', hostP], ['pPentRowBig', hostP], ['aPentRow', mineP], ['aPentRowBig', mineP]]){ const row = document.getElementById(id); if(row) for(let i=0;i<3;i++) row.children[i].classList.toggle('fallen', i>=alive); } }
     const br = Array.isArray(s.br) ? s.br : [0,0,0,0];
     [['a',0],['a',1],['p',0],['p',1]].forEach(([o,i], k)=>{ const ms = Math.max(0, +br[k]||0)*1000, was = state.bridgeMs[o][i] > 0; state.bridgeMs[o][i] = ms;
@@ -14678,11 +14685,11 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
         <div class="net-row"><button id="acctSyncNow">Sync now</button><button id="acctOut">Sign out</button><button id="acctBack">Back</button></div>`;
     } else {
       h += `<div class="help-sec">Keep your saves on a Bloodline server you run yourself, and carry them between devices. Optional: without an account, or with the server off, the game plays from this device as always.</div>
-        ${acctJoin ? '<div class="help-sec"><b>You were invited to a Bloodline server.</b> Pick a name and a password to make your account.</div>' : ''}
-        <div class="acct-form"><label>Server<input id="acctUrl" class="net-code" value="${acctEsc(acctJoin ? acctJoin.s : a ? a.url : 'http://localhost:8787')}" autocomplete="url" spellcheck="false"></label>
+        ${acctJoin ? `<div class="help-sec"><b>You were invited to a Bloodline server</b> (${acctEsc(acctJoin.s.replace(/^https?:\/\//, ''))}). New here? Pick a name and a password and tap Create account. Played here before? Sign in.</div>` : ''}
+        <div class="acct-form"><label${acctJoin ? ' style="display:none"' : ''}>Server<input id="acctUrl" class="net-code" value="${acctEsc(acctJoin ? acctJoin.s : a ? a.url : 'http://localhost:8787')}" autocomplete="url" spellcheck="false"></label>
         <label>Name<input id="acctName" class="net-code" value="${acctEsc(a ? a.name : '')}" autocomplete="username" maxlength="20" spellcheck="false"></label>
         <label>Password<input id="acctPw" class="net-code" type="password" autocomplete="current-password" maxlength="200"></label>
-        <label id="acctInvRow" style="display:none">Invite code<input id="acctInv" class="net-code" autocomplete="off" spellcheck="false" value="${acctEsc(acctJoin ? acctJoin.c : '')}"></label></div>
+        <label id="acctInvRow" style="display:none" data-join="${acctJoin ? 1 : ''}">Invite code<input id="acctInv" class="net-code" autocomplete="off" spellcheck="false" value="${acctEsc(acctJoin ? acctJoin.c : '')}"></label></div>
         <div class="help-sec">Only a name and a password, nothing else about you. Pick a password you use nowhere else.</div>
         <div class="help-sec" id="acctStatus"></div>
         <div class="net-row"><button id="acctIn">Sign in</button><button id="acctNew">Create account</button><button id="acctBack">Back</button></div>`;
@@ -14712,7 +14719,16 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
   }
   document.getElementById('titleAccount').onclick = ()=>{ initAudio(); acctScreen(); };
   setTimeout(()=>acctSync('start'), 1200);
-  if(acctJoin) setTimeout(()=>{ const a = acctLoad(); if(a && a.token && a.url===acctUrl(acctJoin.s)) acctJoin = null; acctScreen(); }, 600);
+  if(acctJoin) setTimeout(async ()=>{ const a = acctLoad(), url = acctUrl(acctJoin.s);
+    if(a && a.token && a.url!==url){ // the same server at a new address (a new tunnel)? the sign-in still works there: just move to it
+      let same = false; // prove it without ever sending the sign-in to the new address (a stranger's link must not collect it)
+      try{ const hex = b => [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''), enc = new TextEncoder();
+        const key = hex(await crypto.subtle.digest('SHA-256', enc.encode(a.token))), id = hex(await crypto.subtle.digest('SHA-256', enc.encode(key)));
+        const nonce = hex(crypto.getRandomValues(new Uint8Array(16))), r = await acctCall({url}, 'POST', '/api/prove', {id, nonce});
+        const k = await crypto.subtle.importKey('raw', enc.encode(key), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+        same = r.status===200 && r.data && r.data.proof===hex(await crypto.subtle.sign('HMAC', k, enc.encode(nonce))); }catch(e){}
+      if(same){ a.url = url; acctStore(a); acctJoin = null; acctNote = 'Your server moved to a new address. You are still signed in.'; acctScreen(); return; } }
+    if(a && a.token && a.url===url) acctJoin = null; acctScreen(); }, 600);
   setInterval(()=>acctSync('tick'), 30000);
   document.addEventListener('visibilitychange', ()=>{ if(document.hidden) acctSync('tick'); });
   // ======================= CLAN: the family, player clans, requests, gifts, trades, friends and the leaderboard (server/clans.js) =======================
@@ -14946,7 +14962,8 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
       ev:Object.fromEntries(v.season.events.map(e=>[v.season.id + '/' + e.id, {n:e.n, got:e.got}])), cards:v.cards.filter(c=>c.owned).map(c=>c.name)}); }catch(e){}
   }
   async function onlLoad(a){ const r = await acctCall(a, 'GET', '/api/online'); if(r.status===200){ onlView = r.data; onlFeedProgress(onlView); } return r; }
-  window.BLOODLINE_ONLINE = { claim: async (kind, key) => { const a = acctLoad(); if(!a || !a.token) return {ok:false, error:'Sign in to online play.'};
+  window.BLOODLINE_ONLINE = { line: () => !onl ? '' : onl.ws && onl.ws.readyState===1 ? 'websocket' : onl.ctl ? 'stream' : '', // which live line a fight is on
+    claim: async (kind, key) => { const a = acctLoad(); if(!a || !a.token) return {ok:false, error:'Sign in to online play.'};
     const r = await acctCall(a, 'POST', '/api/online/claim', kind==='road' ? {kind, at:key} : kind==='pass' ? {kind, tier:key} : kind==='bonus' ? {kind, n:key} : kind==='pass2' ? {kind, tier:key} : {kind, id:key}); await onlLoad(a);
     return r.status===200 ? {ok:true, got:r.data.got} : {ok:false, error:r.data.error || 'That did not work.'}; } };
   async function onlOpen(){
@@ -14963,6 +14980,7 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
     onlBox(`${onlResbar(o)}<h2>Online</h2>
       <div class="ui-panel" style="text-align:center"><div class="ui-sub" style="margin:0">Arena</div><div class="ui-display" style="font-size:1.5rem">${acctEsc(o.arena.name)}</div><div class="ui-note">${o.arena.next ? `Next: ${acctEsc(o.arena.next.name)} at 🏆 ${o.arena.next.at|0}` : 'The top arena'}</div>
         <div class="ui-note" style="margin-top:.35rem">Your army: <b>${o.deck.map(acctEsc).join(', ')}</b></div></div>
+      ${o.legacy && o.legacy.ready ? `<div class="ui-panel" style="text-align:center"><b>Legacy pack</b><div class="ui-note">For playing the story before online play: ${acctEsc(onlRew(o.legacy.pack))}. Once per account.</div><button id="onlLegacy" class="ui-btn gold">Claim</button></div>` : ''}
       <div class="help-sec" id="onlMsg" style="text-align:center"></div>
       <button id="onlFind" class="ui-btn gold ui-display" style="width:100%;font-size:1.35rem;min-height:3.4rem;border-radius:14px">Find a match</button>
       <div class="ui-tiles"><button id="onlCards" class="ui-tile"><span class="ti">🃏</span>Cards</button><button id="onlRoad" class="ui-tile"><span class="ti">🏆</span>Road and pass${claim ? '<span class="dot">●</span>' : ''}</button><button id="onlShop" class="ui-tile"><span class="ti">🛒</span>Shop</button>
@@ -14973,6 +14991,8 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
     document.getElementById('onlCards').onclick = ()=>onlCards(a); document.getElementById('onlRoad').onclick = ()=>onlRoad(a);
     document.getElementById('onlFind').onclick = ()=>onlQueue(a); document.getElementById('onlShop').onclick = ()=>onlShop(a);
     document.getElementById('onlCamp').onclick = ()=>onlCamp(a);
+    const lg = document.getElementById('onlLegacy'); if(lg) lg.onclick = async ()=>{ lg.disabled = true; const r = await acctCall(a, 'POST', '/api/online/legacy'); await onlLoad(a); await onlOpen();
+      const e = document.getElementById('onlMsg'); if(e) e.textContent = r.status===200 ? 'Legacy pack: ' + (onlGot(r.data.got) || 'claimed') : (r.data.error || 'That did not work.'); };
   }
   // ---- the online Camp (server/camp.js): two menus (Kitchen; Laboratory with the Still and the bench), no buildings. Wins fill the Pantry; the Kitchen cooks dishes; the Still (2 spells) and the
   // Laboratory (3 troops) combine cards you own, plus dishes, into copies of a new card. Every timer runs on the server's clock ----
@@ -15125,6 +15145,10 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
     const o = onl; if(!o) return;
     let tries = 0;
     while(onl===o && o.phase!=='done'){
+      if(!o.noWs && typeof WebSocket==='function'){ // a WebSocket first: it passes every tunnel; an event stream if this server or network can't
+        const opened = await onlWs(o); if(onl!==o || o.phase==='done') return;
+        if(opened){ tries = 0; await new Promise(r=>setTimeout(r, 1000)); continue; }
+        o.noWs = true; }
       const ctl = typeof AbortController==='function' ? new AbortController() : null; o.ctl = ctl;
       try{
         const r = await fetch(o.a.url + '/api/match/events', {headers:{Authorization:'Bearer '+o.a.token}, signal: ctl ? ctl.signal : undefined, cache:'no-store'});
@@ -15139,7 +15163,17 @@ let fitMade = []; try{ const v = JSON.parse(localStorage.getItem('bloodline_fitM
       await new Promise(r=>setTimeout(r, 2000));
     }
   }
-  function onlSend(s){ const o = onl; if(!o) return; let m; try{ m = JSON.parse(s); }catch(e){ return; } if(m.t==='play' || m.t==='seal') acctCall(o.a, 'POST', '/api/match/input', m); }
+  function onlWs(o){ // resolves true once the line was open and has closed, false if it never opened
+    return new Promise(done=>{ let ws, opened = false;
+      try{ ws = new WebSocket(o.a.url.replace(/^http/, 'ws') + '/api/match/ws', ['bl-' + o.a.token]); }catch(e){ done(false); return; }
+      o.ws = ws; o.ctl = {abort(){ try{ ws.close(); }catch(e){} }};
+      const t = setTimeout(()=>{ if(!opened) try{ ws.close(); }catch(e){} }, 8000);
+      ws.onopen = ()=>{ opened = true; clearTimeout(t); };
+      ws.onmessage = e=>{ let m = null; try{ m = JSON.parse(e.data); }catch(x){} if(m && onl===o) onlMsg(o, m); };
+      ws.onclose = ()=>{ clearTimeout(t); if(o.ws===ws) o.ws = null; done(opened); }; }); }
+  function onlSend(s){ const o = onl; if(!o) return; let m; try{ m = JSON.parse(s); }catch(e){ return; } if(m.t!=='play' && m.t!=='seal') return;
+    if(o.ws && o.ws.readyState===1) try{ o.ws.send(JSON.stringify(m)); return; }catch(e){}
+    acctCall(o.a, 'POST', '/api/match/input', m); }
   function onlMsg(o, m){
     if(m.t==='queue' && o.phase==='queue'){ const e = document.getElementById('onlMsg'); if(e) e.textContent = `Looking for a fair fight... ${m.waited|0}s` + (m.searching > 1 ? ` · ${m.searching} searching` : ' · nobody else is searching yet'); return; }
     if(m.t==='abort'){ onlLost(o, m.error || 'The match could not start.'); return; }
