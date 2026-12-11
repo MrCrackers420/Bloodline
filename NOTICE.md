@@ -1,6 +1,6 @@
 # Bloodline: license, credit and additional terms
 
-Bloodline (`game/bloodline.html` and every other page in `game/`, such as the online test page), the Wilds (`game/wilds.html`), the Catacombs (`game/catacombs.html`),
+Bloodline (`game/bloodline.html` and every other page in `game/`), the Wilds (`game/wilds.html`), the Catacombs (`game/catacombs.html`),
 Weed Warrior (`game/weedwarrior.html`), the copies of those pages under `latch98/apps/`, and the build tools in
 `tools/` and `windows/` are
 
